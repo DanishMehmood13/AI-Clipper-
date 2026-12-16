@@ -1,0 +1,27 @@
+# Adds the clipper next to your existing n8n.
+# Find your n8n network name with:  docker network ls
+# (compose projects usually name it <folder>_default). Put that name below.
+services:
+  clipper:
+    build: .
+    restart: unless-stopped
+    environment:
+      WHISPER_MODEL: base        # tiny / base / small; "" turns transcripts off
+      KEEP_DAYS: "3"             # clips are auto-deleted after this many days
+      # COOKIES_FILE: /cookies/cookies.txt   # only if YouTube asks to sign in
+    volumes:
+      - clipper_data:/data
+      - clipper_models:/models
+      # - ./cookies.txt:/cookies/cookies.txt:ro
+    networks:
+      - n8n_net
+    # no "ports:" on purpose: only n8n should reach it, at http://clipper:8000
+
+volumes:
+  clipper_data:
+  clipper_models:
+
+networks:
+  n8n_net:
+    external: true
+    name: n8n_default   # <-- change to your n8n network's name

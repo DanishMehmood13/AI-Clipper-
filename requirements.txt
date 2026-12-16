@@ -1,0 +1,5 @@
+fastapi
+uvicorn[standard]
+numpy
+faster-whisper
+yt-dlp[default]

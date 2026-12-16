@@ -1,0 +1,482 @@
+{
+  "name": "YouTube stream highlight clipper (Gemini)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Clip a stream",
+        "formDescription": "Paste a FINISHED YouTube stream link. Highlights are cut and uploaded to your connected channel.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Stream URL",
+              "requiredField": true,
+              "placeholder": "https://www.youtube.com/watch?v=..."
+            },
+            {
+              "fieldLabel": "Number of clips",
+              "fieldType": "number",
+              "placeholder": "5"
+            },
+            {
+              "fieldLabel": "Game",
+              "placeholder": "GTA 6"
+            },
+            {
+              "fieldLabel": "Streamer",
+              "placeholder": "Streamer name (for credit)"
+            },
+            {
+              "fieldLabel": "Privacy",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "private"
+                  },
+                  {
+                    "option": "unlisted"
+                  },
+                  {
+                    "option": "public"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Vertical (Shorts)",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "No"
+                  },
+                  {
+                    "option": "Yes"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "stream-form",
+      "name": "Stream Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "3f1c2b7e-8a44-4c1e-9d55-2b6f0a1c7e10"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "url",
+              "type": "string",
+              "value": "={{ $json['Stream URL'] }}"
+            },
+            {
+              "id": "a2",
+              "name": "num_clips",
+              "type": "number",
+              "value": "={{ Number($json['Number of clips']) || 5 }}"
+            },
+            {
+              "id": "a3",
+              "name": "game",
+              "type": "string",
+              "value": "={{ $json['Game'] || 'a video game' }}"
+            },
+            {
+              "id": "a4",
+              "name": "streamer",
+              "type": "string",
+              "value": "={{ $json['Streamer'] || '' }}"
+            },
+            {
+              "id": "a5",
+              "name": "privacy",
+              "type": "string",
+              "value": "={{ $json['Privacy'] || 'private' }}"
+            },
+            {
+              "id": "a6",
+              "name": "vertical",
+              "type": "boolean",
+              "value": "={{ $json['Vertical (Shorts)'] === 'Yes' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "normalize-input",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://clipper:8000/jobs",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $json.url, num_clips: $json.num_clips, vertical: $json.vertical }) }}",
+        "options": {}
+      },
+      "id": "start-clip-job",
+      "name": "Start Clip Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 60,
+        "unit": "seconds"
+      },
+      "id": "wait",
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "webhookId": "9b2d6e44-5c1a-4f0e-8a21-7d3e5c9f1a02"
+    },
+    {
+      "parameters": {
+        "url": "=http://clipper:8000/jobs/{{ $('Start Clip Job').first().json.job_id }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "check-job",
+      "name": "Check Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "done",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "done",
+      "name": "Done?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const job = $input.first().json;\nconst clips = Array.isArray(job.clips) ? job.clips : [];\nif (!clips.length) throw new Error('The clipper returned no clips');\nreturn clips.map(c => ({\n  json: {\n    job_id: job.job_id,\n    video_title: job.video_title,\n    channel: job.channel,\n    source_url: job.source_url,\n    ...c\n  },\n  pairedItem: { item: 0 }\n}));"
+      },
+      "id": "split-clips",
+      "name": "Split Clips",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ systemInstruction: { parts: [{ text: \"You write YouTube metadata for gaming highlight clips. Reply with ONLY a JSON object with the keys title (string, max 90 characters, punchy and specific to what happens, no ALL CAPS, no false claims), description (string) and tags (array of 8 to 12 short strings). Only use facts present in the transcript and chat messages provided; never invent events.\" }] }, contents: [{ role: 'user', parts: [{ text: 'Game: ' + $('Normalize Input').first().json.game + '\\n' + 'Streamer: ' + $('Normalize Input').first().json.streamer + '\\n' + 'Original stream title: ' + $json.video_title + '\\n' + 'Clip link in the full stream: ' + $json.timestamp_url + '\\n' + 'Clip transcript: ' + ($json.transcript || '(none)') + '\\n' + 'Live chat reactions during the clip: ' + (($json.chat_sample || []).join(' | ') || '(none)') + '\\n\\n' + 'Description format: 2-3 sentences saying what happens and why it is good (hook first), then a blank line, then Full stream: ' + $json.timestamp_url + ', then Clip from ' + ($('Normalize Input').first().json.streamer || $json.channel) + ' (used with permission), then a blank line, then 3-5 relevant hashtags.' }] }], generationConfig: { maxOutputTokens: 2000, responseMimeType: 'application/json' } }) }}",
+        "options": {}
+      },
+      "id": "write-metadata",
+      "name": "Write Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw = ($json.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');\nconst m = raw.match(/\\{[\\s\\S]*\\}/);\nif (!m) throw new Error('Model did not return JSON: ' + raw.slice(0, 200));\nconst meta = JSON.parse(m[0]);\nconst clip = $('Split Clips').item.json;\nlet tags = [], total = 0;\nfor (const t of (meta.tags || [])) {\n  const tag = String(t).replace(/^#/, '').replace(/,/g, ' ').trim();\n  if (!tag || total + tag.length + 1 > 450) continue;\n  tags.push(tag); total += tag.length + 1;\n}\nreturn { json: { ...clip,\n  title: String(meta.title).replace(/\\s+/g, ' ').trim().slice(0, 100),\n  description: String(meta.description).slice(0, 4900),\n  tags: tags.join(',') } };"
+      },
+      "id": "parse-metadata",
+      "name": "Parse Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://clipper:8000/files/{{ $json.job_id }}/{{ $json.filename }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 300000
+        }
+      },
+      "id": "download-clip",
+      "name": "Download Clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Parse Metadata').item.json.title }}",
+        "regionCode": "US",
+        "categoryId": "20",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Parse Metadata').item.json.description }}",
+          "tags": "={{ $('Parse Metadata').item.json.tags }}",
+          "privacyStatus": "={{ $('Normalize Input').first().json.privacy }}",
+          "selfDeclaredMadeForKids": false
+        }
+      },
+      "id": "upload-to-youtube",
+      "name": "Upload to YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "title",
+              "type": "string",
+              "value": "={{ $('Parse Metadata').item.json.title }}"
+            },
+            {
+              "id": "r2",
+              "name": "youtube_url",
+              "type": "string",
+              "value": "=https://youtu.be/{{ $json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "uploaded-link",
+      "name": "Uploaded Link",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2420,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "Stream Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Start Clip Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Clip Job": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Check Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Job": {
+      "main": [
+        [
+          {
+            "node": "Done?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Done?": {
+      "main": [
+        [
+          {
+            "node": "Split Clips",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Clips": {
+      "main": [
+        [
+          {
+            "node": "Write Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Metadata": {
+      "main": [
+        [
+          {
+            "node": "Parse Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Metadata": {
+      "main": [
+        [
+          {
+            "node": "Download Clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Clip": {
+      "main": [
+        [
+          {
+            "node": "Upload to YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to YouTube": {
+      "main": [
+        [
+          {
+            "node": "Uploaded Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
